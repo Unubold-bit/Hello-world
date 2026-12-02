@@ -3,156 +3,169 @@ from tkinter import ttk
 from tkinter import messagebox
 import sqlite3
 
-
-conn = sqlite3.connect("students.db")
+conn = sqlite3.connect('student.db')
 cursor = conn.cursor()
 
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS students (
-    id INTEGER PRIMARY KEY,
-    ovog TEXT,
-    name TEXT,
-    course TEXT)
-""")
-
-
-root = tk.Tk()
-root.title("Student Management UI")
-root.geometry("600x350")
-
-root.grid_columnconfigure(0, weight=1)
-root.grid_columnconfigure(1, weight=1)
-root.grid_columnconfigure(2, weight=1)
-root.grid_columnconfigure(3, weight=1)
-
-root.grid_rowconfigure(0, weight=1)
-root.grid_rowconfigure(1, weight=1)
-root.grid_rowconfigure(2, weight=1)
-root.grid_rowconfigure(3, weight=1)
-
-ovog = tk.Label(root, text="Овог")
-ovog.grid(row=0, column=0)
-
-ovog_e = tk.Entry(root, width=50)
-ovog_e.grid(row=0, column=1)
-
-name_l = tk.Label(root, text="Нэр")
-name_l.grid(row=1, column=0)
-
-name_e = tk.Entry(root, width=50)
-name_e.grid(row=1, column=1)
-
-course_l = tk.Label(root, text="Курс")
-course_l.grid(row=2, column=0)
-
-n = tk.StringVar()
-course_cb = ttk.Combobox(root, width=27, textvariable=n, state="readonly")
-
-course_cb['values'] = ('1',
-                       '2',
-                       '3',
-                       '4',
-                       '5')
-
-course_cb.grid(row=2, column=1)
-course_cb.current(3)
-#Tree configuration
-
-style = ttk.Style()
-style.theme_use("clam")
-style.configure("Treeview.Heading",
-                 background="#5d89e0",
-                 foreground="#535353",
-                 fieldbackground="#5874b6",
-                 font=("Arial", 11, "bold"))
-
-tree = ttk.Treeview(root, columns=("ID", "Ovog", "name", "course"), show="headings", height=10)
-
-tree = ttk.Treeview(root, columns=("ID", "Ovog", "name", "course"), show="headings", height=10)
-
-tree.heading("ID", text="ID")
-tree.heading("Ovog", text="Овог")
-tree.heading("name", text="Нэр")
-tree.heading("course", text="Курс")
-
-# Set explicit widths so the total fits within your 600px window
-tree.column("ID", width=60, anchor="center")
-tree.column("Ovog", width=190, anchor="w")
-tree.column("name", width=190, anchor="center")
-tree.column("course", width=120, anchor="center")
-
-tree.grid(row=3, column=0, columnspan=4, padx=15, pady=5, sticky="ew")
-
-
-def gett():
-    global cursor, conn
-    ovg = ovog_e.get().strip()
-    name = name_e.get().strip()
-    course = course_cb.get()
-
-    cursor.execute(
-        "SELECT id FROM students"
-    )
+def init_db():
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            course INTEGER
+        )""")
     
+    conn.commit()
+
+init_db()
+
+def add():
+    name = name_entry.get().strip()
+    course = course_combobox.get().strip()
+
+    if name == "":
+        messagebox.showwarning("Name not founded", "Enter your name!")
+        return
+    elif not course:
+        messagebox.showwarning("Course not founded","Select your course!")
+        return
+
+    cursor.execute("""
+    INSERT INTO students (name, course) VALUES (?, ?)""", (name, course))
+
+    conn.commit()
+
+    name_entry.delete(0, "end")
+    course_combobox.set("")
+
+    load_students()
+
+    return
+
+def load_students(keyword=""):
+    tree.delete(*tree.get_children())
+
+    if keyword == "":
+        cursor.execute("""
+        SELECT id, name, course FROM students
+        """)
+    elif keyword != "":
+        cursor.execute("""
+        SELECT id, name, course FROM students WHERE name LIKE ?
+        """, ("%" + keyword + "%",))
+
     rows = cursor.fetchall()
-    print(rows)
+    for row in rows:
+        tree.insert("", "end", iid=row[0], values=(row[1], row[2]))
 
-    id_list = []
-    for row in rows:  
-        for i in row:
-            id_list.append(i)
-
-
-    if check():
-        cursor.execute(
-            "INSERT INTO students (ovog, name, course) VALUES (?, ?, ?)",
-            (ovg, name, course)
-        )
-        conn.commit()
-        tree.insert("", tk.END, values=((1 if len(id_list) == 0 else id_list[-1]+1), ovg, name, course))
-
-    else:
-        pass
-
-def check():
-    global cursor, conn
-    ovg = ovog_e.get().strip()
-    name = name_e.get().strip()
-    course = course_cb.get()
-    a = (ovg, name, course)
-    cursor.execute(
-        "SELECT ovog, name, course FROM students"
-    )
-    ll = cursor.fetchall()
-    if a in ll:
-        response = messagebox.askquestion("Repeated", "It's saved on database. Are you sure save it again?")
-        if response == "yes":
-            return True
-        else:
-            return False
+    conn.commit()
     
-def delete_selected():
-    global curson, conn
+
+def remove():
     selected = tree.selection()
+    if not selected:
+        messagebox.showwarning("Not selected", "Select a row please?")
+        return
+    item_id = selected[0]
 
-add_button = tk.Button(root,
-                        text="Нэмэх",
-                        bg="#005586",
-                        fg="white",
-                        width=15,
-                        height=1,
-                        command=gett)
+    cursor.execute("""
+    DELETE FROM students WHERE id=?""", (item_id,))
 
-add_button.grid(row=4, column=0, padx=(60, 0), pady=(10, 10))
+    conn.commit()
+    load_students()
 
-del_button = tk.Button(root,
-                        text="Устгах",
-                        bg="#005586",
-                        fg="white",
-                        width=15,
-                        height=1,
-                        command=delete_selected)
+def select_student(event):
+    selected = tree.selection()
+    if not selected:                     
+        return
+    values = tree.item(selected[0], "values") 
+    name_entry.delete(0, "end")
+    name_entry.insert(0, values[0])
+    course_combobox.set(values[1])
 
-del_button.grid(row=4, column=1, padx=(10, 0), pady=(10, 10))
 
-root.mainloop()    
+def update_student():
+    selected = tree.selection()
+    if not selected:
+        messagebox.showwarning("Not selected", "Select a row please!")
+        return
+
+    name = name_entry.get().strip()
+    course = course_combobox.get().strip()
+
+    if name == "":
+        messagebox.showwarning("Name not found", "Enter the name!")
+        return
+    if not course:
+        messagebox.showwarning("Course not found", "Select the course!")
+        return
+
+    cursor.execute(
+        "UPDATE students SET name = ?, course = ? WHERE id = ?",
+        (name, course, selected[0])
+    )
+    conn.commit()
+    load_students()
+
+    name_entry.delete(0, "end")
+    course_combobox.set("")
+
+
+def main():
+    global tree, name_entry, course_combobox
+
+    root = tk.Tk()
+    root.geometry("500x420")
+    root.title("Student Management UI")
+
+    name_label = tk.Label(root, text="Name", font=("Arial", 10, "bold"))
+    name_label.grid(column=0, row=0)
+
+    name_entry = tk.Entry(root)
+    name_entry.grid(column=1, row=0, sticky="ew", padx=5, pady=5)
+
+    course_label = tk.Label(root, text="Course")
+    course_label.grid(column=0, row=1, padx=5, pady=5)
+
+    n = tk.StringVar()
+    options = [1, 2, 3, 4, 5]
+    course_combobox = ttk.Combobox(root, width=27, textvariable=n, values=options, state="readonly")
+    course_combobox.grid(column=1, row=1, padx=5, pady=5, sticky="ew")
+
+    tree = ttk.Treeview(root, show="headings", columns=("name", "course"), height=6)
+    tree.heading("name", text="name")
+    tree.heading("course", text="course")
+
+    tree.column("name", width=100, anchor="w")
+    tree.column("course", width=50, anchor="w")
+
+    tree.grid(row=2, column=0, columnspan=2, padx=10, pady=10)
+    tree.bind("<<TreeviewSelect>>", select_student)   
+
+    button_frame = tk.Frame(root)
+    button_frame.grid(row=3, column=0, columnspan=2, pady=5)
+
+    add_button = tk.Button(button_frame, text="Нэмэх", width=12, bg="#2477b8", fg="white", command=add)
+    add_button.grid(row=0, column=0, padx=5)
+
+    update_button = tk.Button(button_frame, text="Засах", width=12, bg="#2477b8", fg="white", command=update_student)
+    update_button.grid(row=0, column=1, padx=5)
+
+    remove_button = tk.Button(button_frame, text="Устгах", width=12, bg="#2477b8", fg="white", command=remove)
+    remove_button.grid(row=0, column=2, padx=5)
+
+    search_label = tk.Label(root, text="Search bar")
+    search_label.grid(row=4, column=0, padx=10, pady=10)
+    search_entry = tk.Entry(root, width=20)
+    search_entry.grid(row=4, column=1, padx=10, pady=10)
+    search_entry.bind("<KeyRelease>", lambda event: load_students(search_entry.get()))
+
+    load_students()     
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+    
